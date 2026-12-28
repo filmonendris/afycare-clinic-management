@@ -12,6 +12,7 @@ function createTestEnv(overrides: Partial<AppEnv> = {}): AppEnv {
     NODE_ENV: 'test',
     PORT: 5000,
     allowedOrigins: ['http://localhost:5173'],
+    DATABASE_URL: undefined,
     LOG_LEVEL: 'silent',
     RATE_LIMIT_WINDOW_MS: 60_000,
     RATE_LIMIT_MAX: 100,

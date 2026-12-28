@@ -4,15 +4,24 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=../.env --env-file-if-exists=.env src/server.ts",
+    "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
-    "start": "node --env-file-if-exists=../.env --env-file-if-exists=.env dist/server.js",
+    "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:db": "tsx scripts/run-db-tests.ts",
+    "test:watch": "vitest",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate:deploy": "tsx scripts/run-prisma.ts migrate deploy",
+    "prisma:migrate:test": "tsx scripts/run-prisma-test-migrate.ts",
+    "prisma:seed": "tsx prisma/seed.ts"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
@@ -27,6 +36,7 @@
     "@types/node": "^24.0.0",
     "@types/supertest": "^7.2.1",
     "oxlint": "^1.99.0",
+    "prisma": "^6.19.3",
     "supertest": "^7.3.2",
     "tsx": "^4.23.16",
     "typescript": "~5.8.3",

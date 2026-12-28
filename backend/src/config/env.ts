@@ -15,6 +15,7 @@ const rawEnvSchema = z.object({
   NODE_ENV: nodeEnvSchema.default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   FRONTEND_URL: z.string().optional(),
+  DATABASE_URL: z.string().optional(),
   LOG_LEVEL: logLevelSchema.optional(),
   RATE_LIMIT_WINDOW_MS: z.coerce
     .number()
@@ -28,6 +29,7 @@ export interface AppEnv {
   NODE_ENV: z.infer<typeof nodeEnvSchema>
   PORT: number
   allowedOrigins: ReadonlyArray<string>
+  DATABASE_URL: string | undefined
   LOG_LEVEL: z.infer<typeof logLevelSchema>
   RATE_LIMIT_WINDOW_MS: number
   RATE_LIMIT_MAX: number
@@ -96,10 +98,21 @@ export function loadEnv(
     NODE_ENV,
     PORT,
     FRONTEND_URL,
+    DATABASE_URL,
     LOG_LEVEL,
     RATE_LIMIT_WINDOW_MS,
     RATE_LIMIT_MAX,
   } = parsed.data
+
+  const trimmedDbUrl = DATABASE_URL?.trim() || undefined
+  if (trimmedDbUrl) {
+    const validDbUrl = z.url().safeParse(trimmedDbUrl)
+    if (!validDbUrl.success || !trimmedDbUrl.startsWith('mysql://')) {
+      throw new Error(
+        'Invalid environment configuration: DATABASE_URL must be a valid mysql:// URL',
+      )
+    }
+  }
 
   const allowedOrigins = parseAllowedOrigins(FRONTEND_URL, NODE_ENV)
   const defaultLogLevel =
@@ -109,6 +122,7 @@ export function loadEnv(
     NODE_ENV,
     PORT,
     allowedOrigins,
+    DATABASE_URL: trimmedDbUrl,
     LOG_LEVEL: LOG_LEVEL ?? defaultLogLevel,
     RATE_LIMIT_WINDOW_MS,
     RATE_LIMIT_MAX,
