@@ -20,6 +20,9 @@ export function createApp({ env, logger }: CreateAppOptions): Express {
   const app = express()
 
   app.disable('x-powered-by')
+  if (env.TRUST_PROXY > 0) {
+    app.set('trust proxy', env.TRUST_PROXY)
+  }
   app.use(requestIdMiddleware)
   app.use(createHttpLogger(logger))
   app.use(helmet())

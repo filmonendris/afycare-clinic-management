@@ -5,12 +5,21 @@ import type { AppEnv } from './env.js'
 const REDACTED_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-csrf-token"]',
   'res.headers["set-cookie"]',
   'req.body',
   '*.password',
+  '*.currentPassword',
+  '*.newPassword',
+  '*.confirmPassword',
   '*.passwordHash',
+  '*.hash',
+  '*.salt',
+  '*.derivedKey',
   '*.sessionSecret',
+  '*.sessionId',
   '*.sid',
+  '*.csrfToken',
   '*.token',
 ]
 

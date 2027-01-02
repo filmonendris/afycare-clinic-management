@@ -24,6 +24,10 @@
 - `passwordHash` (`VARCHAR(255)`) — salted `scrypt` hash (never plaintext)
 - `fullName` (`VARCHAR(150)`)
 - `isActive` (`BOOLEAN`, default `true`, indexed)
+- `failedLoginAttempts` (`INT`, default `0`) — progressive temporary lockout counter (Phase 4A)
+- `lockedUntil` (`DATETIME(3)`, nullable) — temporary lockout expiry timestamp (Phase 4A)
+- `mustChangePassword` (`BOOLEAN`, default `false`) — forces password change on next sign-in (Phase 4A)
+- `lastLoginAt` (`DATETIME(3)`, nullable) — last successful sign-in timestamp (Phase 4A)
 - `createdAt`, `updatedAt` (`DATETIME(3)`)
 
 ### `user_roles` (`UserRole`)

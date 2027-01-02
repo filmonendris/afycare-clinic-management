@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client'
+import type { SessionData } from 'express-session'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { INITIAL_ROLES, seedInitialRoles } from '../prisma/seed.js'
+import { PrismaSessionStore } from '../src/shared/session/prismaSessionStore.js'
 import {
   assertSafeTestDatabase,
   loadLocalEnvFiles,
@@ -215,6 +217,105 @@ describe.runIf(Boolean(testDatabaseUrl) || requireDbTests)(
         if (!userDeleted) {
           await prisma.user.deleteMany({ where: { id: testUser.id } })
         }
+      }
+    })
+
+    it('PrismaSessionStore rejects expired session using MySQL UTC_TIMESTAMP(3) inside FOR UPDATE transaction', async () => {
+      const sid = `test-db-exp-${Date.now()}`
+      const shortIdleMs = 250
+      const store = new PrismaSessionStore({
+        prisma,
+        idleTimeoutMs: shortIdleMs,
+        absoluteTimeoutMs: 60_000,
+      })
+
+      const setAsync = (data: SessionData) =>
+        new Promise<void>((resolve, reject) => {
+          store.set(sid, data, (err) => (err ? reject(err) : resolve()))
+        })
+      const getAsync = () =>
+        new Promise<SessionData | null | undefined>((resolve, reject) => {
+          store.get(sid, (err, sess) => (err ? reject(err) : resolve(sess)))
+        })
+
+      try {
+        await setAsync({
+          cookie: {
+            originalMaxAge: shortIdleMs,
+            httpOnly: true,
+            sameSite: 'lax',
+            path: '/',
+          } as SessionData['cookie'],
+          csrfToken: 'initial-token',
+        })
+        const loaded = await getAsync()
+        expect(loaded?.csrfToken).toBe('initial-token')
+
+        // Wait past idle expiry on MySQL's real clock with no other operation deleting the row
+        await new Promise((r) => setTimeout(r, 400))
+
+        await setAsync({ ...loaded!, csrfToken: 'must-not-refresh' })
+        const row = await prisma.session.findUnique({ where: { sid } })
+        expect(row).toBeNull()
+      } finally {
+        await prisma.session.deleteMany({ where: { sid } })
+      }
+    })
+
+    it('PrismaSessionStore serializes concurrent set() and destroy() on MySQL 8.0.46 in both orders', async () => {
+      const store = new PrismaSessionStore({
+        prisma,
+        idleTimeoutMs: 30 * 60 * 1000,
+        absoluteTimeoutMs: 8 * 60 * 60 * 1000,
+      })
+
+      const setAsync = (sid: string, data: SessionData) =>
+        new Promise<void>((resolve, reject) => {
+          store.set(sid, data, (err) => (err ? reject(err) : resolve()))
+        })
+      const getAsync = (sid: string) =>
+        new Promise<SessionData | null | undefined>((resolve, reject) => {
+          store.get(sid, (err, sess) => (err ? reject(err) : resolve(sess)))
+        })
+      const destroyAsync = (sid: string) =>
+        new Promise<void>((resolve, reject) => {
+          store.destroy(sid, (err) => (err ? reject(err) : resolve()))
+        })
+
+      const sidOrder1 = `test-db-order1-${Date.now()}`
+      const sidOrder2 = `test-db-order2-${Date.now()}`
+
+      try {
+        // Order 1: destroy() acquires lock first, then set() runs
+        await setAsync(sidOrder1, {
+          cookie: { originalMaxAge: 1800000, httpOnly: true, sameSite: 'lax', path: '/' } as SessionData['cookie'],
+          csrfToken: 'tok-1',
+        })
+        const loaded1 = await getAsync(sidOrder1)
+        expect(loaded1).not.toBeNull()
+
+        await destroyAsync(sidOrder1)
+        await setAsync(sidOrder1, { ...loaded1!, csrfToken: 'after-destroy' })
+        expect(await prisma.session.findUnique({ where: { sid: sidOrder1 } })).toBeNull()
+
+        // Order 2: set() and destroy() execute concurrently against the same MySQL row
+        await setAsync(sidOrder2, {
+          cookie: { originalMaxAge: 1800000, httpOnly: true, sameSite: 'lax', path: '/' } as SessionData['cookie'],
+          csrfToken: 'tok-2',
+        })
+        const loaded2 = await getAsync(sidOrder2)
+        expect(loaded2).not.toBeNull()
+
+        await Promise.all([
+          setAsync(sidOrder2, { ...loaded2!, csrfToken: 'concurrent-update' }),
+          destroyAsync(sidOrder2),
+        ])
+        // After logout + concurrent update both finish, session must be gone
+        expect(await prisma.session.findUnique({ where: { sid: sidOrder2 } })).toBeNull()
+      } finally {
+        await prisma.session.deleteMany({
+          where: { sid: { in: [sidOrder1, sidOrder2] } },
+        })
       }
     })
   },
